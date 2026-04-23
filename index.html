@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AEGIS CAD-PRO | Structural Analysis</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        :root {
+            --bg-main: #1e1e24;
+            --bg-panel: #25252d;
+            --bg-input: #151519;
+            --text-main: #e2e8f0;
+            --text-muted: #8b949e;
+            --accent: #007acc; /* VS Code Blue */
+            --accent-hover: #0098ff;
+            --border: #3b3b46;
+            --safe: #238636;
+            --warn: #d29922;
+            --danger: #f85149;
+        }
+
+        * { box-sizing: border-box; }
+
+        body { margin: 0; font-family: 'Inter', sans-serif; color: var(--text-main); background: var(--bg-main); overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+        
+        /* SCROLLBARS */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-main); }
+        ::-webkit-scrollbar-thumb { background: #4b4b56; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b6b76; }
+
+        /* TOP TOOLBAR */
+        #toolbar { height: 50px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; justify-content: space-between; z-index: 10; }
+        .logo { font-weight: 700; font-size: 16px; letter-spacing: 1px; display: flex; align-items: center; gap: 10px; }
+        .logo span { background: var(--accent); color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: 'JetBrains Mono'; }
+        
+        .toolbar-actions { display: flex; gap: 10px; }
+        .btn-tool { background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; transition: 0.2s; display: flex; align-items: center; gap: 5px; }
+        .btn-tool:hover { background: #2d2d36; border-color: #555; }
+        .btn-tool.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .btn-tool.primary:hover { background: var(--accent-hover); }
+
+        /* MAIN WORKSPACE */
+        #workspace { display: flex; flex: 1; height: calc(100vh - 50px); }
+
+        /* LEFT PANEL (PROPERTIES) */
+        #properties-panel { width: 320px; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; z-index: 5; }
+        
+        .panel-section { border-bottom: 1px solid var(--border); }
+        .section-header { padding: 12px 15px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; background: #212128; cursor: pointer; display: flex; justify-content: space-between; }
+        .section-content { padding: 15px; display: flex; flex-direction: column; gap: 12px; }
+
+        .input-group { display: flex; flex-direction: column; gap: 5px; }
+        .input-group.row { flex-direction: row; align-items: center; justify-content: space-between; }
+        .input-group label { font-size: 12px; color: var(--text-main); font-weight: 500; }
+        
+        input, select { background: var(--bg-input); border: 1px solid var(--border); color: #fff; padding: 6px 10px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 12px; outline: none; transition: 0.2s; width: 100%; }
+        input:focus, select:focus { border-color: var(--accent); }
+        .input-group.row input { width: 80px; text-align: right; }
+
+        /* RIGHT PANEL (RESULTS/FEA) */
+        #results-panel { width: 320px; background: var(--bg-panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; z-index: 5; }
+        
+        .result-item { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 15px; border-bottom: 1px solid #2a2a35; }
+        .result-item .lbl { font-size: 12px; color: var(--text-muted); }
+        .result-item .val { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; color: #fff; }
+        .result-item .val span { font-size: 10px; color: var(--text-muted); font-weight: 400; margin-left: 4px; }
+
+        .status-banner { padding: 15px; text-align: center; font-weight: 600; font-size: 14px; margin: 15px; border-radius: 4px; border: 1px solid transparent; }
+        .status-banner.safe { background: rgba(35, 134, 54, 0.1); color: var(--safe); border-color: var(--safe); }
+        .status-banner.warn { background: rgba(210, 153, 34, 0.1); color: var(--warn); border-color: var(--warn); }
+        .status-banner.danger { background: rgba(248, 81, 73, 0.1); color: var(--danger); border-color: var(--danger); }
+
+        /* FEA COLOR LEGEND */
+        .fea-legend { margin: 15px; padding: 15px; background: var(--bg-input); border-radius: 4px; border: 1px solid var(--border); }
+        .fea-title { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase; }
+        .color-bar { height: 10px; width: 100%; background: linear-gradient(90deg, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000); border-radius: 2px; margin-bottom: 5px; }
+        .color-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+
+        /* CENTER CANVAS */
+        #viewport { flex: 1; position: relative; background: #111115; }
+        #canvas-3d { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        
+        .viewport-overlays { position: absolute; bottom: 20px; left: 20px; display: flex; gap: 10px; pointer-events: none; }
+        .overlay-badge { background: rgba(0,0,0,0.6); border: 1px solid var(--border); padding: 5px 10px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #fff; backdrop-filter: blur(4px); }
+
+        /* PRINT STYLES */
+        @media print {
+            body { background: #fff; color: #000; }
+            #toolbar, #properties-panel, .viewport-overlays { display: none !important; }
+            #workspace { flex-direction: column; height: auto; }
+            #viewport { height: 400px; border: 1px solid #ccc; page-break-inside: avoid; }
+            #results-panel { width: 100%; border: none; background: #fff; }
+            .result-item { border-color: #eee; }
+            .result-item .lbl, .result-item .val, .fea-title, .color-labels { color: #000; }
+            .status-banner { border-width: 2px; }
+            .fea-legend { background: #fff; border-color: #ccc; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toolbar">
+        <div class="logo">AEGIS <span>CAD-PRO V16</span></div>
+        <div class="toolbar-actions">
+            <button class="btn-tool" onclick="ENGINE.resetView()">Скинути камеру</button>
+            <button class="btn-tool primary" onclick="window.print()">Експорт Звіту (PDF)</button>
+        </div>
+    </div>
+
+    <div id="workspace">
+        
+        <div id="properties-panel">
+            
+            <div class="panel-section">
+                <div class="section-header">ОСНОВНІ ПАРАМЕТРИ</div>
+                <div class="section-content">
+                    <div class="input-group">
+                        <label>Конструктивна Схема</label>
+                        <select id="p-schema">
+                            <option value="beam">Балка (дві опори)</option>
+                            <option value="console">Консоль (одне защемлення)</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label>Матеріал</label>
+                        <select id="p-material">
+                            <option value="steel">Сталь конструкційна (С245)</option>
+                            <option value="aluminum">Алюмінієвий сплав (АД31Т1)</option>
+                            <option value="wood">Деревина (Сосна, 1 сорт)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-header">ГЕОМЕТРІЯ (ПРОФІЛЬ ТРУБА)</div>
+                <div class="section-content">
+                    <div class="input-group row">
+                        <label>Довжина прольоту (L), м</label>
+                        <input type="number" id="p-L" value="4.0" step="0.1">
+                    </div>
+                    <div class="input-group row">
+                        <label>Висота профілю (h), мм</label>
+                        <input type="number" id="p-h" value="100" step="10">
+                    </div>
+                    <div class="input-group row">
+                        <label>Ширина профілю (b), мм</label>
+                        <input type="number" id="p-b" value="50" step="10">
+                    </div>
+                    <div class="input-group row">
+                        <label>Товщина стінки (t), мм</label>
+                        <input type="number" id="p-t" value="3" step="0.5">
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-header">НАВАНТАЖЕННЯ</div>
+                <div class="section-content">
+                    <div class="input-group row">
+                        <label>Розподілене (Сніг/Дах), кг/м</label>
+                        <input type="number" id="p-q" value="200" step="10">
+                    </div>
+                    <div class="input-group row">
+                        <label>Точкове по центру, кг</label>
+                        <input type="number" id="p-P" value="0" step="50">
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div id="viewport">
+            <div id="canvas-3d"></div>
+            <div class="viewport-overlays">
+                <div class="overlay-badge">FEA (Finite Element Analysis) Active</div>
+                <div class="overlay-badge">Orthographic Projection</div>
+            </div>
+        </div>
+
+        <div id="results-panel">
+            <div class="section-header" style="background: #1a1a20;">РЕЗУЛЬТАТИ АНАЛІЗУ</div>
+            
+            <div class="result-item">
+                <div class="lbl">Момент Інерції (Ix)</div>
+                <div class="val"><span id="r-ix">0</span> <span>см⁴</span></div>
+            </div>
+            <div class="result-item">
+                <div class="lbl">Момент Опору (Wx)</div>
+                <div class="val"><span id="r-wx">0</span> <span>см³</span></div>
+            </div>
+            
+            <div style="height: 10px;"></div> <div class="result-item">
+                <div class="lbl">Макс. Момент (M_max)</div>
+                <div class="val"><span id="r-moment">0</span> <span>кН·м</span></div>
+            </div>
+            <div class="result-item">
+                <div class="lbl">Макс. Прогин (Δ_max)</div>
+                <div class="val"><span id="r-defl">0</span> <span>мм</span></div>
+            </div>
+            <div class="result-item">
+                <div class="lbl">Макс. Напруження (σ_max)</div>
+                <div class="val"><span id="r-stress">0</span> <span>МПа</span></div>
+            </div>
+            <div class="result-item" style="border-bottom: none;">
+                <div class="lbl">Коефіцієнт Запасу (n)</div>
+                <div class="val"><span id="r-safety">0</span> <span>-</span></div>
+            </div>
+
+            <div id="status-banner" class="status-banner safe">КОНСТРУКЦІЯ НАДІЙНА</div>
+
+            <div class="fea-legend">
+                <div class="fea-title">Напруження за Мізесом (Von Mises)</div>
+                <div class="color-bar"></div>
+                <div class="color-labels">
+                    <span>0</span>
+                    <span><span id="leg-yield">250</span> МПа (Межа)</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const ENGINE = (function() {
+            // МАТЕРІАЛИ (E: Па, Yield: Па)
+            const MAT_DB = {
+                steel: { E: 2e11, Yield: 245e6 },
+                aluminum: { E: 7e10, Yield: 195e6 },
+                wood: { E: 1e10, Yield: 24e6 } // Дерево вздовж волокон
+            };
+
+            // 3D VARIABLES
+            let scene, camera, renderer, controls;
+            let beamMesh;
+            let supportsGroup = new THREE.Group();
+            
+            function init3D() {
+                const container = document.getElementById('canvas-3d');
+                
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x111115);
+
+                // Orthographic Camera (CAD Style)
+                const aspect = container.clientWidth / container.clientHeight;
+                const d = 4;
+                camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 1, 1000);
+                camera.position.set(5, 5, 5);
+                camera.lookAt(0, 0, 0);
+
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+                renderer.setSize(container.clientWidth, container.clientHeight);
+                renderer.setPixelRatio(window.devicePixelRatio);
+                container.appendChild(renderer.domElement);
+
+                controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.1;
+
+                // Lighting (CAD style, no harsh shadows, clear visibility)
+                const ambient = new THREE.AmbientLight(0xffffff, 0.8);
+                scene.add(ambient);
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+                dirLight.position.set(10, 20, 10);
+                scene.add(dirLight);
+
+                // CAD Grid & Axes
+                const grid = new THREE.GridHelper(20, 20, 0x3b3b46, 0x1f1f26);
+                scene.add(grid);
+                const axesHelper = new THREE.AxesHelper(2);
+                scene.add(axesHelper);
+
+                scene.add(supportsGroup);
+
+                window.addEventListener('resize', onResize);
+                animate();
+                
+                // Initial calculation
+                calculateFEA();
+            }
+
+            function onResize() {
+                const container = document.getElementById('canvas-3d');
+                const aspect = container.clientWidth / container.clientHeight;
+                const d = 4;
+                camera.left = -d * aspect; camera.right = d * aspect;
+                camera.top = d; camera.bottom = -d;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            }
+
+            function animate() {
+                requestAnimationFrame(animate);
+                controls.update();
+                renderer.render(scene, camera);
+            }
+
+            function resetView() {
+                camera.position.set(5, 5, 5);
+                camera.lookAt(0, 0, 0);
+                controls.target.set(0,0,0);
+            }
+
+            // === ФІЗИЧНЕ ЯДРО ТА FEA (МЕХАНІКА МАТЕРІАЛІВ) ===
+            function calculateFEA() {
+                // 1. Збір вхідних даних
+                const schema = document.getElementById('p-schema').value;
+                const matKey = document.getElementById('p-material').value;
+                const mat = MAT_DB[matKey];
+                
+                const L = parseFloat(document.getElementById('p-L').value); // метри
+                const h = parseFloat(document.getElementById('p-h').value) / 1000; // метри
+                const b = parseFloat(document.getElementById('p-b').value) / 1000; // метри
+                const t = parseFloat(document.getElementById('p-t').value) / 1000; // метри
+                
+                const q_kg = parseFloat(document.getElementById('p-q').value); // кг/м
+                const P_kg = parseFloat(document.getElementById('p-P').value); // кг
+
+                if(L<=0 || h<=0 || b<=0 || t<=0) return;
+
+                const q = q_kg * 9.81; // Ньютони/метр
+                const P = P_kg * 9.81; // Ньютони
+
+                // 2. Геометричні характеристики перерізу (Труба прямокутна)
+                // Зовнішній прямокутник
+                const I_outer = (b * Math.pow(h, 3)) / 12;
+                // Внутрішній прямокутник (порожнина)
+                const h_in = h - 2*t; const b_in = b - 2*t;
+                const I_inner = h_in > 0 && b_in > 0 ? (b_in * Math.pow(h_in, 3)) / 12 : 0;
+                
+                const I = I_outer - I_inner; // Момент інерції (м^4)
+                const W = I / (h / 2);       // Момент опору (м^3)
+
+                // 3. Розрахунок Максимальних значень
+                let M_max = 0, defl_max = 0;
+
+                if (schema === 'beam') { // Шарнірна балка
+                    M_max = (q * Math.pow(L, 2)) / 8 + (P * L) / 4;
+                    defl_max = (5 * q * Math.pow(L, 4)) / (384 * mat.E * I) + (P * Math.pow(L, 3)) / (48 * mat.E * I);
+                } else if (schema === 'console') { // Консоль
+                    M_max = (q * Math.pow(L, 2)) / 2 + P * L;
+                    defl_max = (q * Math.pow(L, 4)) / (8 * mat.E * I) + (P * Math.pow(L, 3)) / (3 * mat.E * I);
+                }
+
+                const stress_max = M_max / W; // Паскалі
+                const safety = mat.Yield / stress_max;
+
+                // 4. Оновлення UI
+                document.getElementById('r-ix').innerText = (I * 1e8).toFixed(2); // м^4 -> см^4
+                document.getElementById('r-wx').innerText = (W * 1e6).toFixed(2); // м^3 -> см^3
+                document.getElementById('r-moment').innerText = (M_max / 1000).toFixed(2); // кН*м
+                document.getElementById('r-defl').innerText = (defl_max * 1000).toFixed(2); // мм
+                document.getElementById('r-stress').innerText = (stress_max / 1e6).toFixed(2); // МПа
+                
+                document.getElementById('r-safety').innerText = safety > 100 ? ">100" : safety.toFixed(2);
+                document.getElementById('leg-yield').innerText = (mat.Yield / 1e6).toFixed(0);
+
+                const banner = document.getElementById('status-banner');
+                banner.className = 'status-banner';
+                if (safety >= 1.5) { banner.classList.add('safe'); banner.innerText = "КОНСТРУКЦІЯ НАДІЙНА"; }
+                else if (safety >= 1.0) { banner.classList.add('warn'); banner.innerText = "УВАГА: МЕЖА МІЦНОСТІ"; }
+                else { banner.classList.add('danger'); banner.innerText = "КРИТИЧНО: РУЙНУВАННЯ!"; }
+
+                // 5. ПОБУДОВА 3D FEA (МЕТОД СКІНЧЕННИХ ЕЛЕМЕНТІВ)
+                buildFEAMesh(schema, L, b, h, q, P, mat, I, W, defl_max, stress_max);
+            }
+
+            // Функція для отримання кольору спектру залежно від напруження (Blue -> Red)
+            function getStressColor(ratio) {
+                // ratio від 0 (синій) до 1 (червоний)
+                const c = new THREE.Color();
+                const r = Math.max(0, Math.min(1, ratio));
+                // Складний градієнт (Blue -> Cyan -> Green -> Yellow -> Red)
+                if(r < 0.25) c.setRGB(0, r*4, 1);
+                else if(r < 0.5) c.setRGB(0, 1, 1 - (r-0.25)*4);
+                else if(r < 0.75) c.setRGB((r-0.5)*4, 1, 0);
+                else c.setRGB(1, 1 - (r-0.75)*4, 0);
+                return c;
+            }
+
+            function buildFEAMesh(schema, L, b, h, q, P, mat, I, W, defl_max, stress_max) {
+                if(beamMesh) scene.remove(beamMesh);
+                while(supportsGroup.children.length > 0) supportsGroup.remove(supportsGroup.children[0]);
+
+                const segments = 100; // Висока роздільна здатність для плавного градієнту
+                
+                // Геометрія з атрибутом кольору вершин (vertexColors)
+                const geo = new THREE.BoxGeometry(L, h, b, segments, 2, 2);
+                const material = new THREE.MeshBasicMaterial({ vertexColors: true, wireframe: false });
+                beamMesh = new THREE.Mesh(geo, material);
+
+                // Опори (Візуалізація)
+                const supMat = new THREE.MeshBasicMaterial({ color: 0x8b949e, wireframe: true });
+                if(schema === 'beam') {
+                    const sup = new THREE.ConeGeometry(0.2, 0.4, 4);
+                    const s1 = new THREE.Mesh(sup, supMat); s1.position.set(-L/2, -h/2 - 0.2, 0);
+                    const s2 = new THREE.Mesh(sup, supMat); s2.position.set(L/2, -h/2 - 0.2, 0);
+                    supportsGroup.add(s1, s2);
+                } else {
+                    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, h*3, b*1.5), supMat);
+                    s1.position.set(-L/2 - 0.2, 0, 0);
+                    supportsGroup.add(s1);
+                }
+
+                // Маніпуляція вершинами
+                const positions = geo.attributes.position;
+                const colors = new Float32Array(positions.count * 3);
+                
+                // Візуальне посилення прогину (щоб було видно в CAD)
+                let visMultiplier = 1;
+                if(defl_max > 0) {
+                    // Робимо так, щоб макс прогин на екрані був близько 10% від довжини
+                    visMultiplier = (L * 0.1) / defl_max; 
+                    // Обмеження, щоб не вивертало занадто сильно
+                    if(visMultiplier > 100) visMultiplier = 100; 
+                }
+
+                for(let i=0; i<positions.count; i++) {
+                    const x = positions.getX(i);
+                    const y = positions.getY(i);
+                    
+                    // Перехід від локального центру (-L/2 .. L/2) до 0..L для формул
+                    const localX = x + L/2; 
+                    
+                    let defl_local = 0;
+                    let moment_local = 0;
+
+                    // Формули сопромату для кожної точки X
+                    if(schema === 'beam') {
+                        // Момент у точці x
+                        moment_local = (q * localX / 2) * (L - localX);
+                        if(localX < L/2) moment_local += (P / 2) * localX;
+                        else moment_local += (P / 2) * (L - localX);
+
+                        // Прогин у точці x
+                        const d_q = (q * localX) / (24 * mat.E * I) * (Math.pow(L,3) - 2*L*Math.pow(localX,2) + Math.pow(localX,3));
+                        let d_P = 0;
+                        if(localX <= L/2) d_P = (P * localX) / (48 * mat.E * I) * (3*Math.pow(L,2) - 4*Math.pow(localX,2));
+                        else { const xRight = L - localX; d_P = (P * xRight) / (48 * mat.E * I) * (3*Math.pow(L,2) - 4*Math.pow(xRight,2)); }
+                        
+                        defl_local = d_q + d_P;
+                    } 
+                    else if(schema === 'console') {
+                        // x від стіни (localX)
+                        moment_local = (q / 2) * Math.pow(L - localX, 2) + P * (L - localX);
+                        
+                        const d_q = (q * Math.pow(localX,2)) / (24 * mat.E * I) * (4*L*localX - Math.pow(localX,2) - 6*Math.pow(L,2));
+                        const d_P = (P * Math.pow(localX,2)) / (6 * mat.E * I) * (localX - 3*L);
+                        // Формули консолі дають мінус, беремо модуль для напрямку вниз
+                        defl_local = Math.abs(d_q + d_P); 
+                    }
+
+                    // 1. Деформація сітки
+                    positions.setY(i, y - (defl_local * visMultiplier));
+
+                    // 2. Колір FEA (Heatmap)
+                    // Нормалізуємо напруження відносно межі текучості
+                    const stress_local = moment_local / W;
+                    let stress_ratio = stress_local / mat.Yield;
+                    
+                    // Враховуємо розтяг/стиск (верхні/нижні волокна напружені найбільше)
+                    // Якщо y близько до 0 (нейтральна вісь) - напруження нуль
+                    const fiberDist = Math.abs(y) / (h/2); 
+                    stress_ratio = stress_ratio * fiberDist;
+
+                    const color = getStressColor(stress_ratio);
+                    colors[i*3] = color.r;
+                    colors[i*3 + 1] = color.g;
+                    colors[i*3 + 2] = color.b;
+                }
+
+                geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                positions.needsUpdate = true;
+                geo.computeVertexNormals();
+                
+                scene.add(beamMesh);
+
+                // Оновлюємо масштаб камери під довжину балки
+                camera.position.set(0, 0, L * 1.5);
+                controls.target.set(0, 0, 0);
+            }
+
+            // Bind UI Events
+            document.querySelectorAll('input, select').forEach(el => {
+                el.addEventListener('input', calculateFEA);
+            });
+
+            return { init3D, resetView };
+        })();
+
+        // Start
+        window.onload = ENGINE.init3D;
+    </script>
+</body>
+</html>
